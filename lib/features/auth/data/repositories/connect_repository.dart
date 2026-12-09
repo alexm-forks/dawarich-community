@@ -1,3 +1,4 @@
+import 'package:dawarich/core/network/alex_client_cert_preferences.dart';
 import 'package:dawarich/features/auth/data/data_transfer_objects/users/user_dto.dart';
 import 'package:dawarich/features/auth/application/repositories/connect_repository_interfaces.dart';
 import 'package:dio/dio.dart';
@@ -35,6 +36,10 @@ final class ConnectRepository implements IConnectRepository {
         debugPrint('$st');
       }
     }
+    // alex-hack: the keychain client certificate, so a server that requires
+    // one can be tested and logged in to.
+    dioClient.httpClientAdapter =
+        AlexClientCertPreferences.wrap(dioClient.httpClientAdapter);
     return dioClient;
   }
 

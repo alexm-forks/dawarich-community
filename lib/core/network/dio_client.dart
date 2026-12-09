@@ -1,3 +1,4 @@
+import 'package:dawarich/core/network/alex_client_cert_preferences.dart';
 import 'package:dawarich/core/network/errors/remote_request_failure.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -37,6 +38,9 @@ final class DioClient {
         debugPrint('$st');
       }
     }
+    // alex-hack: present the Android keychain client certificate, if one is
+    // chosen (otherwise requests go through the adapter above unchanged).
+    _dio.httpClientAdapter = AlexClientCertPreferences.wrap(_dio.httpClientAdapter);
 
     assert(() {
       _dio.interceptors.add(LogInterceptor(

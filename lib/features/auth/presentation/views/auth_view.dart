@@ -1,3 +1,4 @@
+import 'package:dawarich/core/network/alex_client_cert_tile.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:dawarich/core/di/providers/auth_providers.dart';
 import 'package:dawarich/core/routing/app_router.dart';
@@ -421,7 +422,17 @@ final class _SelfHostedBody extends StatelessWidget {
               state: vm.currentStep > 0
                   ? StepState.complete
                   : StepState.indexed,
-              content: ServerStepWidget(formKey: hostFormKey),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ServerStepWidget(formKey: hostFormKey),
+                  // alex-hack: chosen before Next, which tests the server.
+                  AlexClientCertTile(
+                    serverUrl: vm.hostController.text,
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ],
+              ),
             ),
             Step(
               title: const Text('Login'),

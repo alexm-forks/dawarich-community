@@ -21,6 +21,9 @@ dependencies:
   # alex-hack: Wi-Fi scan, to link every access point of a network at once.
   alex_wifi:
     path: packages/alex_wifi
+  # alex-hack: client certificates (mTLS) from the Android keychain.
+  alex_client_cert:
+    path: packages/alex_client_cert
   connectivity_plus: ^7.3.1
   country: ^6.0.3
   dawarich_android_user_module:

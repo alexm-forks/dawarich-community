@@ -1,3 +1,4 @@
+import 'package:dawarich/core/network/alex_client_cert_tile.dart';
 import 'package:auto_route/annotations.dart';
 import 'package:dawarich/core/di/providers/session_providers.dart';
 import 'package:dawarich/core/di/providers/settings_providers.dart';
@@ -217,6 +218,8 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                 onTap: () => _showTimeoutPicker(context),
               ),
             ],
+            // alex-hack: mTLS with a certificate from the Android keychain.
+            const AlexClientCertTile(),
           ],
         ),
 

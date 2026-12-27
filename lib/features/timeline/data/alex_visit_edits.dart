@@ -90,4 +90,26 @@ class AlexVisitEdits {
           'visit': {'name': name.trim()},
         },
       );
+
+  /// Renames place [placeId], for all its visits. Dawarich then keeps the
+  /// name: its geocoder no longer renames the place.
+  Future<void> renamePlace(int placeId, String name) => _client.patch<Map<String, dynamic>>(
+        '/api/v1/places/$placeId',
+        data: {
+          'place': {'name': name.trim()},
+        },
+      );
+
+  /// Saves a new place called [name] at [position], and returns its id.
+  Future<int> createPlace(String name, LatLng position) async {
+    final response = await _client.post<Map<String, dynamic>>(
+      '/api/v1/places',
+      data: {
+        'place': {'name': name.trim(), 'latitude': position.latitude, 'longitude': position.longitude},
+      },
+    );
+    final Object? id = response.data?['id'];
+    if (id is! int) throw StateError('Dawarich didn\'t return the new place\'s id');
+    return id;
+  }
 }

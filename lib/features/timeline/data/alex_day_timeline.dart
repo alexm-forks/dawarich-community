@@ -119,6 +119,7 @@ sealed class AlexTimelineEntry {
           customName: (json['editable_name'] as String?)?.trim(),
           suggested: json['status'] == 'suggested',
           placeId: _int(json['place_id']),
+          placeName: place is Map ? (place['name'] as String?)?.trim() : null,
           position: position,
         );
       case 'journey':
@@ -152,6 +153,9 @@ final class AlexVisitEntry extends AlexTimelineEntry {
   final int? placeId;
   final LatLng? position;
 
+  /// The name of the visit's place, if it has one.
+  final String? placeName;
+
   const AlexVisitEntry({
     required super.startedAt,
     required super.endedAt,
@@ -161,6 +165,7 @@ final class AlexVisitEntry extends AlexTimelineEntry {
     this.suggested = false,
     this.placeId,
     this.position,
+    this.placeName,
   });
 }
 

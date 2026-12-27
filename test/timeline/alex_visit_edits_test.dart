@@ -17,6 +17,12 @@ class _FakeServer extends Interceptor {
   String visitName = 'High Street 12, Town';
   String? ownName;
   int? placeId;
+  final Map<int, String> places = {2: 'Cafe', 3: 'Office'};
+
+  /// Starts the visit at place [id], with an optional name of its own.
+  _FakeServer({int? at, this.ownName}) : placeId = at {
+    if (at != null) visitName = places[at]!;
+  }
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
@@ -36,6 +42,7 @@ class _FakeServer extends Interceptor {
                 'editable_name': ownName,
                 'status': 'suggested',
                 'place_id': placeId,
+                'place': placeId == null ? null : {'name': places[placeId], 'lat': 51.5005, 'lng': -0.12},
                 'started_at': '2026-12-20T09:00:00Z',
                 'ended_at': '2026-12-20T10:00:00Z',
                 'center': {'lat': 51.5, 'lng': -0.12},
@@ -57,13 +64,23 @@ class _FakeServer extends Interceptor {
       final Map visit = (options.data as Map)['visit'] as Map;
       if (visit.containsKey('place_id')) {
         placeId = visit['place_id'] as int;
-        visitName = placeId == 2 ? 'Cafe' : 'Office';
+        visitName = places[placeId]!;
       }
       if (visit.containsKey('name')) {
         final String name = visit['name'] as String;
         ownName = name.isEmpty ? null : name;
       }
       data = {'id': 7};
+    } else if (options.path.startsWith('/api/v1/places/') && options.method == 'PATCH') {
+      final int id = int.parse(options.path.split('/').last);
+      places[id] = ((options.data as Map)['place'] as Map)['name'] as String;
+      if (placeId == id) visitName = places[id]!;
+      data = {'id': id};
+    } else if (options.path == '/api/v1/places' && options.method == 'POST') {
+      final Map place = (options.data as Map)['place'] as Map;
+      expect(place['latitude'], 51.5);
+      places[9] = place['name'] as String;
+      data = {'id': 9};
     } else {
       return handler.reject(DioException(requestOptions: options, message: 'unexpected ${options.path}'));
     }
@@ -96,6 +113,8 @@ void main() {
       await edits.nearbyPlaces(const LatLng(51.5, -0.12), query: ' caf ');
       await edits.moveToPlace(7, 2);
       await edits.rename(7, '  Lunch  ');
+      await edits.renamePlace(2, ' Corner Cafe ');
+      final int created = await edits.createPlace('Gym', const LatLng(51.5, -0.12));
 
       final r = server.requests;
       expect(r[0].queryParameters, {'lat': 51.5, 'lon': -0.12, 'radius': 1.0, 'limit': 50});
@@ -103,6 +122,11 @@ void main() {
       expect((r[2].method, r[2].path), ('PATCH', '/api/v1/visits/7'));
       expect(r[2].data, {'visit': {'place_id': 2}});
       expect(r[3].data, {'visit': {'name': 'Lunch'}});
+      expect((r[4].method, r[4].path), ('PATCH', '/api/v1/places/2'));
+      expect(r[4].data, {'place': {'name': 'Corner Cafe'}});
+      expect((r[5].method, r[5].path), ('POST', '/api/v1/places'));
+      expect(r[5].data, {'place': {'name': 'Gym', 'latitude': 51.5, 'longitude': -0.12}});
+      expect(created, 9);
     });
 
     test('reads the visit id and its own name from the timeline', () {
@@ -125,8 +149,8 @@ void main() {
       SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
     });
 
-    Future<_FakeServer> pump(WidgetTester tester) async {
-      final server = _FakeServer();
+    Future<_FakeServer> pump(WidgetTester tester, [_FakeServer? fake]) async {
+      final server = fake ?? _FakeServer();
       await tester.pumpWidget(ProviderScope(
         overrides: [dioClientProvider.overrideWith((ref) async => DioClient([server]))],
         child: MaterialApp(
@@ -164,30 +188,47 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('rename a visit, then remove the name', (tester) async {
+    testWidgets('rename the place, clearing the visit\'s own name', (tester) async {
+      final server = await pump(tester, _FakeServer(at: 2, ownName: 'Lunch with Sam'));
+      await tester.tap(find.text('Lunch with Sam'));
+      await tester.pumpAndSettle();
+      expect(find.text('For every visit there'), findsOneWidget);
+      await tester.tap(find.text('Rename place'));
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(TextField, 'Cafe'), findsOneWidget, reason: 'starts with the place\'s name');
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pump();
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save')).onPressed, isNull,
+          reason: 'a place needs a name');
+      await tester.enterText(find.byType(TextField), 'Corner Cafe');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(server.places[2], 'Corner Cafe');
+      expect(server.ownName, isNull);
+      expect(find.text('Place renamed to Corner Cafe'), findsOneWidget);
+      expect(find.text('Corner Cafe'), findsOneWidget, reason: 'the panel refreshed');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('name an address: saves a new place and moves the visit there', (tester) async {
       final server = await pump(tester);
       await tester.tap(find.text('High Street 12, Town'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Rename'));
+      await tester.tap(find.text('Name this place'));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField), 'Lunch with Sam');
+      await tester.enterText(find.byType(TextField), 'Gym');
+      await tester.pump();
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
-      expect(server.ownName, 'Lunch with Sam');
-      expect(find.text('Lunch with Sam'), findsOneWidget);
 
-      await tester.tap(find.text('Lunch with Sam'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Rename'));
-      await tester.pumpAndSettle();
-      expect(find.widgetWithText(TextField, 'Lunch with Sam'), findsOneWidget, reason: 'prefilled');
-      await tester.enterText(find.byType(TextField), '');
-      await tester.tap(find.text('Save'));
-      await tester.pumpAndSettle();
-      expect(server.ownName, isNull);
-      expect(find.text('Name removed'), findsOneWidget);
-      expect(find.text('High Street 12, Town'), findsOneWidget);
+      expect(server.places[9], 'Gym');
+      expect(server.placeId, 9);
+      expect(find.text('Saved as a new place: Gym'), findsOneWidget);
+      expect(find.text('Gym'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

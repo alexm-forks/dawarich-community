@@ -90,24 +90,41 @@ class _VisitActionsSheetState extends State<_VisitActionsSheet> {
     }
   }
 
+  /// Renames the visit's place, or, for a visit at an address with no
+  /// place, saves a new place there with the name and moves the visit to it.
   Future<void> _rename() async {
-    final int? visitId = widget.visit.visitId;
+    final AlexVisitEntry visit = widget.visit;
+    final int? visitId = visit.visitId;
+    final int? placeId = visit.placeId;
     if (visitId == null) return;
     final String? name = await showDialog<String>(
       context: context,
       builder: (context) => _RenameDialog(
-        initial: widget.visit.customName ?? widget.visit.name,
-        hasOwnName: (widget.visit.customName ?? '').isNotEmpty,
+        initial: placeId != null ? (visit.placeName ?? visit.name) : visit.name,
+        newPlace: placeId == null,
       ),
     );
-    if (name == null || !mounted) return;
+    if (name == null || name.trim().isEmpty || !mounted) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await (await widget.edits()).rename(visitId, name);
-      if (mounted) Navigator.of(context).pop(name.trim().isEmpty ? 'Name removed' : 'Renamed to ${name.trim()}');
+      final AlexVisitEdits edits = await widget.edits();
+      final String message;
+      if (placeId != null) {
+        await edits.renamePlace(placeId, name);
+        // A name of the visit's own would still hide the place's.
+        if ((visit.customName ?? '').isNotEmpty) await edits.rename(visitId, '');
+        message = 'Place renamed to ${name.trim()}';
+      } else {
+        final position = visit.position;
+        if (position == null) throw StateError('This visit has no location');
+        final int newPlace = await edits.createPlace(name, position);
+        await edits.moveToPlace(visitId, newPlace);
+        message = 'Saved as a new place: ${name.trim()}';
+      }
+      if (mounted) Navigator.of(context).pop(message);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -162,9 +179,13 @@ class _VisitActionsSheetState extends State<_VisitActionsSheet> {
               ),
               ListTile(
                 leading: const Icon(Icons.edit_outlined),
-                title: const Text('Rename'),
-                subtitle: const Text('Names this visit only, not the place'),
-                enabled: !_busy,
+                title: Text(visit.placeId != null ? 'Rename place' : 'Name this place'),
+                subtitle: Text(visit.placeId != null
+                    ? 'For every visit there'
+                    : visit.position == null
+                        ? 'This visit has no location (privacy zone)'
+                        : 'Saves it as one of your places'),
+                enabled: !_busy && (visit.placeId != null || visit.position != null),
                 onTap: _rename,
               ),
               const SizedBox(height: 16),
@@ -232,16 +253,17 @@ class _VisitActionsSheetState extends State<_VisitActionsSheet> {
 
 class _RenameDialog extends StatefulWidget {
   final String initial;
-  final bool hasOwnName;
+  final bool newPlace;
 
-  const _RenameDialog({required this.initial, required this.hasOwnName});
+  const _RenameDialog({required this.initial, required this.newPlace});
 
   @override
   State<_RenameDialog> createState() => _RenameDialogState();
 }
 
 class _RenameDialogState extends State<_RenameDialog> {
-  late final TextEditingController _controller = TextEditingController(text: widget.initial);
+  late final TextEditingController _controller = TextEditingController(text: widget.initial)
+    ..selection = TextSelection(baseOffset: 0, extentOffset: widget.initial.length);
 
   @override
   void dispose() {
@@ -249,24 +271,32 @@ class _RenameDialogState extends State<_RenameDialog> {
     super.dispose();
   }
 
+  void _save() {
+    if (_controller.text.trim().isEmpty) return;
+    Navigator.of(context).pop(_controller.text);
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Rename visit'),
+      title: Text(widget.newPlace ? 'Name this place' : 'Rename place'),
       content: TextField(
         controller: _controller,
         autofocus: true,
         textCapitalization: TextCapitalization.sentences,
-        decoration: const InputDecoration(
+        decoration: InputDecoration(
           labelText: 'Name',
-          helperText: 'Leave empty to show the place\'s name again',
+          helperText: widget.newPlace
+              ? 'Saved as a new place in Dawarich, here'
+              : 'Changes the place\'s name for all its visits',
           helperMaxLines: 2,
         ),
-        onSubmitted: (value) => Navigator.of(context).pop(value),
+        onChanged: (_) => setState(() {}),
+        onSubmitted: (_) => _save(),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.of(context).pop(_controller.text), child: const Text('Save')),
+        FilledButton(onPressed: _controller.text.trim().isEmpty ? null : _save, child: const Text('Save')),
       ],
     );
   }

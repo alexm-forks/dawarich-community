@@ -114,7 +114,9 @@ sealed class AlexTimelineEntry {
         return AlexVisitEntry(
           startedAt: started,
           endedAt: ended,
+          visitId: _int(json['visit_id']),
           name: name.isEmpty ? 'Unknown place' : name,
+          customName: (json['editable_name'] as String?)?.trim(),
           suggested: json['status'] == 'suggested',
           placeId: _int(json['place_id']),
           position: position,
@@ -136,7 +138,13 @@ sealed class AlexTimelineEntry {
 
 /// Time at a place (Dawarich's visit).
 final class AlexVisitEntry extends AlexTimelineEntry {
+  /// Dawarich's visit id, for editing it.
+  final int? visitId;
   final String name;
+
+  /// The name given to this visit itself, if any (else it shows its place's
+  /// name or address).
+  final String? customName;
 
   /// Detected by Dawarich and not yet confirmed. Today's visits are suggested
   /// until confirmed in Dawarich.
@@ -147,7 +155,9 @@ final class AlexVisitEntry extends AlexTimelineEntry {
   const AlexVisitEntry({
     required super.startedAt,
     required super.endedAt,
+    this.visitId,
     required this.name,
+    this.customName,
     this.suggested = false,
     this.placeId,
     this.position,

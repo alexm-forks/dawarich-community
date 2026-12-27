@@ -70,6 +70,10 @@ final class TimelineViewModel extends ChangeNotifier with SafeChangeNotifier {
 
   List<LocalPoint> _lastLocalBatch = const [];
 
+  /// alex-hack: the points recorded but not uploaded yet, for the timeline
+  /// panel's "now" card.
+  List<LocalPoint> get alexLocalBatch => _lastLocalBatch;
+
   List<LatLng> _localPoints = [];
   List<LatLng> get localPoints => _localPoints;
 

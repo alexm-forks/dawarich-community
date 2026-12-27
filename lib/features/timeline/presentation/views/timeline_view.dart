@@ -1,6 +1,7 @@
 import 'package:auto_route/annotations.dart';
 import 'package:dawarich/core/di/providers/viewmodel_providers.dart';
 import 'package:dawarich/core/theme/app_gradients.dart';
+import 'package:dawarich/features/timeline/presentation/widgets/alex_day_timeline_panel.dart';
 import 'package:dawarich/shared/widgets/app_scaffold.dart';
 import 'package:dawarich/shared/widgets/custom_loading_indicator.dart';
 import 'package:flutter/material.dart';
@@ -223,6 +224,15 @@ class _TimelinePageState extends ConsumerState<TimelineView> with TickerProvider
                     ? const TextLoadingIndicator(
                         message: "Loading your timeline...")
                     : const SizedBox(),
+                // alex-hack: the day's places and journeys from Dawarich,
+                // and for today what the phone says about right now.
+                AlexDayTimelinePanel(
+                  date: mapModel.selectedDate,
+                  localBatch: mapModel.alexLocalBatch,
+                  onFocus: (position) => mapModel.animatedMapController
+                      ?.animateTo(dest: position, zoom: 16),
+                ),
+                const SizedBox(height: 24),
               ],
             ),
           ),

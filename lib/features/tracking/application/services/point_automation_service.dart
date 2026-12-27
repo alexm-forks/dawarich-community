@@ -721,7 +721,10 @@ final class PointAutomationService {
         latitude: link.latitude,
         longitude: link.longitude,
         timestampUtc: timestampUtc,
-        hAccuracyMeters: 10,
+        // Dawarich weights a stay's centre by 1/accuracy and attributes the
+        // stay to a place when the centre is inside its visit radius, so a
+        // small value pulls the centre onto the place rather than drifted GPS.
+        hAccuracyMeters: 5,
         altitudeMeters: 0,
         altitudeAccuracyMeters: 0,
         speedMps: 0,

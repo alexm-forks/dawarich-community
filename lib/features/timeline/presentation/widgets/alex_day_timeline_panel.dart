@@ -5,6 +5,8 @@ import 'package:dawarich/core/di/providers/usecase_providers.dart';
 import 'package:dawarich/core/domain/models/point/alex_point_motion.dart';
 import 'package:dawarich/core/domain/models/point/local/local_point.dart';
 import 'package:dawarich/features/timeline/application/alex_now_status.dart';
+import 'package:dawarich/features/timeline/data/alex_visit_edits.dart';
+import 'package:dawarich/features/timeline/presentation/widgets/alex_visit_actions_sheet.dart';
 import 'package:dawarich/features/timeline/data/alex_day_timeline.dart';
 import 'package:dawarich/features/tracking/data/preferences/alex_wifi_places.dart';
 import 'package:flutter/material.dart';
@@ -131,6 +133,21 @@ class _AlexDayTimelinePanelState extends ConsumerState<AlexDayTimelinePanel> {
 
   /// The phone's side of "now": the linked Wi-Fi place it's on, and the
   /// latest fix not uploaded yet with its Android activity.
+  /// Moves the map to the visit and offers to move or rename it.
+  Future<void> _openVisit(AlexVisitEntry visit) async {
+    if (visit.position != null) widget.onFocus(visit.position!);
+    final String? done = await showAlexVisitActions(
+      context,
+      visit: visit,
+      edits: () async => AlexVisitEdits(await ref.read(dioClientProvider.future)),
+    );
+    if (done == null || !mounted) return;
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(done)));
+    _refresh();
+  }
+
   Future<void> _refreshNow() async {
     if (!_isToday) return;
     String? wifiPlace;
@@ -220,7 +237,7 @@ class _AlexDayTimelinePanelState extends ConsumerState<AlexDayTimelinePanel> {
           _EntryRow(
             entry: entry,
             ongoing: identical(entry, ongoing),
-            onTap: entry is AlexVisitEntry && entry.position != null ? () => widget.onFocus(entry.position!) : null,
+            onTap: entry is AlexVisitEntry ? () => _openVisit(entry) : null,
           ),
         if (day != null)
           Row(

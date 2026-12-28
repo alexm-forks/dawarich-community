@@ -17,6 +17,7 @@ class _FakeServer extends Interceptor {
   String visitName = 'High Street 12, Town';
   String? ownName;
   int? placeId;
+  String status = 'suggested';
   final Map<int, String> places = {2: 'Cafe', 3: 'Office'};
 
   /// Starts the visit at place [id], with an optional name of its own.
@@ -35,12 +36,12 @@ class _FakeServer extends Interceptor {
             'date': options.queryParameters['start_at'].toString().substring(0, 10),
             'summary': {'total_distance': 0, 'distance_unit': 'km'},
             'entries': [
-              {
+              if (status != 'declined') {
                 'type': 'visit',
                 'visit_id': 7,
                 'name': ownName ?? visitName,
                 'editable_name': ownName,
-                'status': 'suggested',
+                'status': status,
                 'place_id': placeId,
                 'place': placeId == null ? null : {'name': places[placeId], 'lat': 51.5005, 'lng': -0.12},
                 'started_at': '2026-12-20T09:00:00Z',
@@ -62,6 +63,13 @@ class _FakeServer extends Interceptor {
       };
     } else if (options.path == '/api/v1/visits/7' && options.method == 'PATCH') {
       final Map visit = (options.data as Map)['visit'] as Map;
+      // Like Dawarich: editing a suggested visit confirms it, unless the
+      // request sets a status itself.
+      if (visit.containsKey('status')) {
+        status = visit['status'] as String;
+      } else if (status == 'suggested') {
+        status = 'confirmed';
+      }
       if (visit.containsKey('place_id')) {
         placeId = visit['place_id'] as int;
         visitName = places[placeId]!;
@@ -115,6 +123,8 @@ void main() {
       await edits.rename(7, '  Lunch  ');
       await edits.renamePlace(2, ' Corner Cafe ');
       final int created = await edits.createPlace('Gym', const LatLng(51.5, -0.12));
+      await edits.confirm(7);
+      await edits.decline(7);
 
       final r = server.requests;
       expect(r[0].queryParameters, {'lat': 51.5, 'lon': -0.12, 'radius': 1.0, 'limit': 50});
@@ -127,6 +137,8 @@ void main() {
       expect((r[5].method, r[5].path), ('POST', '/api/v1/places'));
       expect(r[5].data, {'place': {'name': 'Gym', 'latitude': 51.5, 'longitude': -0.12}});
       expect(created, 9);
+      expect(r[6].data, {'visit': {'status': 'confirmed'}});
+      expect(r[7].data, {'visit': {'status': 'declined'}});
     });
 
     test('reads the visit id and its own name from the timeline', () {
@@ -229,6 +241,62 @@ void main() {
       expect(server.placeId, 9);
       expect(find.text('Saved as a new place: Gym'), findsOneWidget);
       expect(find.text('Gym'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('confirm a suggested visit', (tester) async {
+      final server = await pump(tester, _FakeServer(at: 2));
+      expect(find.textContaining('suggested'), findsOneWidget);
+      await tester.tap(find.text('Cafe'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm'));
+      await tester.pumpAndSettle();
+
+      expect(server.status, 'confirmed');
+      expect(find.text('Visit confirmed'), findsOneWidget);
+      expect(find.textContaining('suggested'), findsNothing);
+
+      await tester.tap(find.text('Cafe'));
+      await tester.pumpAndSettle();
+      expect(find.text('Confirm'), findsNothing, reason: 'only for suggested visits');
+      expect(find.text('Not a visit'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('not a visit: asks first, then removes it', (tester) async {
+      final server = await pump(tester);
+      await tester.tap(find.text('High Street 12, Town'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Not a visit'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(server.status, 'suggested');
+
+      await tester.tap(find.text('Not a visit'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove'));
+      await tester.pumpAndSettle();
+
+      expect(server.status, 'declined');
+      expect(find.text('Removed from the timeline'), findsOneWidget);
+      expect(find.text('High Street 12, Town'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('renaming the place also confirms the visit', (tester) async {
+      final server = await pump(tester, _FakeServer(at: 2));
+      await tester.tap(find.text('Cafe'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rename place'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Corner Cafe');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(server.places[2], 'Corner Cafe');
+      expect(server.status, 'confirmed');
       expect(tester.takeException(), isNull);
     });
   });

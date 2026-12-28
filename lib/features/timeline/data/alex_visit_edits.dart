@@ -112,4 +112,18 @@ class AlexVisitEdits {
     if (id is! int) throw StateError('Dawarich didn\'t return the new place\'s id');
     return id;
   }
+
+  /// Confirms visit [visitId]: detection runs then leave it as it is.
+  Future<void> confirm(int visitId) => _setStatus(visitId, 'confirmed');
+
+  /// Declines visit [visitId] (not a real visit): it leaves the timeline, and
+  /// Dawarich doesn't suggest it again.
+  Future<void> decline(int visitId) => _setStatus(visitId, 'declined');
+
+  Future<void> _setStatus(int visitId, String status) => _client.patch<Map<String, dynamic>>(
+        '/api/v1/visits/$visitId',
+        data: {
+          'visit': {'status': status},
+        },
+      );
 }

@@ -114,8 +114,13 @@ class _VisitActionsSheetState extends State<_VisitActionsSheet> {
       final String message;
       if (placeId != null) {
         await edits.renamePlace(placeId, name);
-        // A name of the visit's own would still hide the place's.
-        if ((visit.customName ?? '').isNotEmpty) await edits.rename(visitId, '');
+        // A name of the visit's own would still hide the place's. Clearing
+        // it edits the visit, which also confirms a suggested one.
+        if ((visit.customName ?? '').isNotEmpty) {
+          await edits.rename(visitId, '');
+        } else if (visit.suggested) {
+          await edits.confirm(visitId);
+        }
         message = 'Place renamed to ${name.trim()}';
       } else {
         final position = visit.position;
@@ -130,6 +135,51 @@ class _VisitActionsSheetState extends State<_VisitActionsSheet> {
         setState(() {
           _busy = false;
           _error = 'Couldn\'t rename it: ${_describe(e)}';
+        });
+      }
+    }
+  }
+
+  Future<void> _confirm() => _setStatus((edits, id) => edits.confirm(id), 'Visit confirmed', 'confirm');
+
+  Future<void> _decline() async {
+    final bool? sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Not a visit?'),
+        content: const Text(
+          'It leaves the timeline, and Dawarich won\'t suggest it again. '
+          'Only Dawarich\'s web page can bring it back.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Remove')),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    await _setStatus((edits, id) => edits.decline(id), 'Removed from the timeline', 'remove');
+  }
+
+  Future<void> _setStatus(
+    Future<void> Function(AlexVisitEdits edits, int visitId) action,
+    String done,
+    String verb,
+  ) async {
+    final int? visitId = widget.visit.visitId;
+    if (visitId == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action(await widget.edits(), visitId);
+      if (mounted) Navigator.of(context).pop(done);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = 'Couldn\'t $verb it: ${_describe(e)}';
         });
       }
     }
@@ -165,6 +215,23 @@ class _VisitActionsSheetState extends State<_VisitActionsSheet> {
                 child: Text('Dawarich didn\'t send this visit\'s id, so it can\'t be changed from here.'),
               )
             else if (_step == _Step.menu) ...[
+              if (visit.suggested) ...[
+                ListTile(
+                  leading: const Icon(Icons.check_circle_outline),
+                  title: const Text('Confirm'),
+                  subtitle: const Text('The place is right'),
+                  enabled: !_busy,
+                  onTap: _confirm,
+                ),
+                ListTile(
+                  leading: const Icon(Icons.do_not_disturb_on_outlined),
+                  title: const Text('Not a visit'),
+                  subtitle: const Text('Removes it from the timeline'),
+                  enabled: !_busy,
+                  onTap: _decline,
+                ),
+                const Divider(),
+              ],
               ListTile(
                 leading: const Icon(Icons.place_outlined),
                 title: const Text('Move to a nearby place'),

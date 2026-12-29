@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:dawarich/core/domain/models/point/api/slim_api_point.dart';
 import 'package:dawarich/core/network/dio_client.dart';
 import 'package:dawarich/features/timeline/application/converters/slim_point_converter.dart';
@@ -62,7 +60,7 @@ void main() {
     expect(alexNearestPoint([a, b], const Offset(50, 0), toScreen), isNull, reason: 'too far from both');
   });
 
-  Future<bool?> openSheet(WidgetTester tester, _Server server) async {
+  Future<bool?> openSheet(WidgetTester tester, _Server server, {bool local = false}) async {
     bool? result;
     await tester.pumpWidget(MaterialApp(
       home: Builder(
@@ -71,8 +69,14 @@ void main() {
             onPressed: () async {
               result = await showAlexPointActions(
                 context,
-                point: AlexMapPoint(id: 42, position: const LatLng(51.5, -0.12), time: DateTime(2026, 12, 20, 9, 5, 7)),
-                client: () async => DioClient([server]),
+                point: AlexMapPoint(
+                  id: 42,
+                  position: const LatLng(51.5, -0.12),
+                  time: DateTime(2026, 12, 20, 9, 5, 7),
+                  local: local,
+                ),
+                // As the timeline view does for an uploaded point.
+                delete: () => DioClient([server]).delete<void>('/api/v1/points/42'),
               );
             },
             child: const Text('open'),
@@ -83,6 +87,8 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(find.text('Point at 09:05:07'), findsOneWidget);
+    expect(find.text('Not uploaded yet'), local ? findsOneWidget : findsNothing);
+    expect(find.textContaining(local ? 'never reaches Dawarich' : 'from Dawarich for good'), findsOneWidget);
     await tester.tap(find.text('Delete point'));
     await tester.pumpAndSettle();
     return result;
@@ -101,5 +107,17 @@ void main() {
     await openSheet(tester, server);
     expect(find.text('Couldn\'t delete it: Record not found'), findsOneWidget);
     expect(find.text('Delete point'), findsOneWidget);
+  });
+
+  testWidgets('an orange point says it isn\'t uploaded yet', (tester) async {
+    await openSheet(tester, _Server(), local: true);
+  });
+
+  test('a tap can pick an orange point too', () {
+    const uploaded = AlexMapPoint(id: 1, position: LatLng(0, 0));
+    const orange = AlexMapPoint(id: 1, position: LatLng(0, 1), local: true);
+    Offset toScreen(LatLng p) => Offset(p.longitude * 100, 0);
+    final picked = alexNearestPoint([uploaded, orange], const Offset(95, 0), toScreen);
+    expect(picked?.local, isTrue, reason: 'same id, but the one on the phone');
   });
 }

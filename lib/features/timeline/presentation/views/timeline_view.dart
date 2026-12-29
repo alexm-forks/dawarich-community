@@ -1,4 +1,5 @@
 import 'package:dawarich/core/di/providers/core_providers.dart';
+import 'package:dawarich/core/di/providers/usecase_providers.dart';
 import 'package:dawarich/features/timeline/domain/models/alex_map_point.dart';
 import 'package:dawarich/features/timeline/presentation/widgets/alex_point_actions_sheet.dart';
 import 'package:auto_route/annotations.dart';
@@ -284,7 +285,8 @@ class _TimelinePageState extends ConsumerState<TimelineView> with TickerProvider
     }
   }
 
-  /// alex-hack: opens the point nearest a tap on the map, to delete it.
+  /// alex-hack: opens the point nearest a tap on the map (uploaded or not),
+  /// to delete it.
   Future<void> _alexTapMap(TimelineViewModel mapModel, TapPosition tap) async {
     final camera = _animatedMapController.mapController.camera;
     final AlexMapPoint? point = mapModel.alexPointNear(tap.relative ?? tap.global, camera.latLngToScreenOffset);
@@ -293,7 +295,16 @@ class _TimelinePageState extends ConsumerState<TimelineView> with TickerProvider
     final bool deleted = await showAlexPointActions(
       context,
       point: point,
-      client: () => ref.read(dioClientProvider.future),
+      delete: () async {
+        if (point.local) {
+          final repo = await ref.read(pointLocalRepositoryProvider.future);
+          if (await repo.deletePoints(mapModel.userId, [point.id]) == 0) {
+            throw StateError('it has just been uploaded; tap it again');
+          }
+        } else {
+          await (await ref.read(dioClientProvider.future)).delete<void>('/api/v1/points/${point.id}');
+        }
+      },
     );
     if (!mounted) return;
     if (deleted) {
@@ -318,7 +329,7 @@ class _TimelinePageState extends ConsumerState<TimelineView> with TickerProvider
             onMapReady: () {
               mapModel.markMapReady();
             },
-            // alex-hack: tap an uploaded point to delete it.
+            // alex-hack: tap a point to delete it.
             onTap: (tap, _) => _alexTapMap(mapModel, tap),
           ),
           children: [

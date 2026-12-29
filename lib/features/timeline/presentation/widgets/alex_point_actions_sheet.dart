@@ -1,28 +1,28 @@
-import 'package:dawarich/core/network/dio_client.dart';
 import 'package:dawarich/features/timeline/domain/models/alex_map_point.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
-/// alex-hack: a point tapped on the timeline map, with a button to delete it
-/// from Dawarich (`DELETE /api/v1/points/:id`). Returns true once deleted.
+/// alex-hack: a point tapped on the timeline map, with a button to delete it:
+/// from Dawarich, or from the phone if it hasn't uploaded yet. [delete] does
+/// the deleting. Returns true once deleted.
 Future<bool> showAlexPointActions(
   BuildContext context, {
   required AlexMapPoint point,
-  required Future<DioClient> Function() client,
+  required Future<void> Function() delete,
 }) async {
   final bool? deleted = await showModalBottomSheet<bool>(
     context: context,
     showDragHandle: true,
-    builder: (context) => _PointSheet(point: point, client: client),
+    builder: (context) => _PointSheet(point: point, delete: delete),
   );
   return deleted == true;
 }
 
 class _PointSheet extends StatefulWidget {
   final AlexMapPoint point;
-  final Future<DioClient> Function() client;
+  final Future<void> Function() delete;
 
-  const _PointSheet({required this.point, required this.client});
+  const _PointSheet({required this.point, required this.delete});
 
   @override
   State<_PointSheet> createState() => _PointSheetState();
@@ -38,7 +38,7 @@ class _PointSheetState extends State<_PointSheet> {
       _error = null;
     });
     try {
-      await (await widget.client()).delete<void>('/api/v1/points/${widget.point.id}');
+      await widget.delete();
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
@@ -63,6 +63,11 @@ class _PointSheetState extends State<_PointSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(t == null ? 'Point' : 'Point at ${_hhmmss(t)}', style: theme.textTheme.titleMedium),
+            if (p.local)
+              Text(
+                'Not uploaded yet',
+                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.tertiary),
+              ),
             const SizedBox(height: 4),
             Text(
               '${p.position.latitude.toStringAsFixed(5)}, ${p.position.longitude.toStringAsFixed(5)}',
@@ -70,8 +75,10 @@ class _PointSheetState extends State<_PointSheet> {
             ),
             const SizedBox(height: 12),
             Text(
-              'Deleting removes it from Dawarich for good. Dawarich rebuilds the journey around it '
-              'within a few minutes.',
+              p.local
+                  ? 'Deleting removes it from the phone, so it never reaches Dawarich.'
+                  : 'Deleting removes it from Dawarich for good. Dawarich rebuilds the journey around it '
+                      'within a few minutes.',
               style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
             if (_error != null) ...[

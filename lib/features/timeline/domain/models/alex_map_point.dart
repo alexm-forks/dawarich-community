@@ -3,8 +3,8 @@ import 'dart:ui' show Offset;
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
-/// alex-hack: a point drawn on the timeline map that's on the Dawarich
-/// server, with its id so it can be deleted.
+/// alex-hack: a point drawn on the timeline map, with its id so it can be
+/// deleted: on the Dawarich server, or on the phone if not uploaded yet.
 @immutable
 final class AlexMapPoint {
   final int id;
@@ -13,7 +13,11 @@ final class AlexMapPoint {
   /// When it was recorded, in local time.
   final DateTime? time;
 
-  const AlexMapPoint({required this.id, required this.position, this.time});
+  /// True for a point still on the phone, waiting to upload: [id] is then
+  /// its row in the app's database, not a Dawarich id.
+  final bool local;
+
+  const AlexMapPoint({required this.id, required this.position, this.time, this.local = false});
 }
 
 /// The point drawn nearest [tap] (a screen offset on the map), if one is

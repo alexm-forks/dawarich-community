@@ -363,6 +363,22 @@ final class DriftPointLocalRepository implements IPointLocalRepository {
   }
 
   @override
+  Future<int> alexDeleteIfNotUploaded(int userId, int pointId) {
+    return _database.transaction(() async {
+      final rows = await (_database.select(_database.pointsTable)
+            ..where((t) => t.userId.equals(userId) & t.id.equals(pointId) & t.isUploaded.equals(false)))
+          .get();
+      if (rows.isEmpty) return 0;
+      final int deleted = await (_database.delete(_database.pointsTable)
+            ..where((t) => t.id.equals(pointId) & t.isUploaded.equals(false)))
+          .go();
+      await (_database.delete(_database.pointGeometryTable)..where((t) => t.id.equals(rows.single.geometryId))).go();
+      await (_database.delete(_database.pointPropertiesTable)..where((t) => t.id.equals(rows.single.propertiesId))).go();
+      return deleted;
+    });
+  }
+
+  @override
   Future<int> clearBatch(int userId) async {
     try {
       final int deletedCount = await (_database.delete(_database.pointsTable)

@@ -298,7 +298,7 @@ class _TimelinePageState extends ConsumerState<TimelineView> with TickerProvider
       delete: () async {
         if (point.local) {
           final repo = await ref.read(pointLocalRepositoryProvider.future);
-          if (await repo.deletePoints(mapModel.userId, [point.id]) == 0) {
+          if (await repo.alexDeleteIfNotUploaded(mapModel.userId, point.id) == 0) {
             throw StateError('it has just been uploaded; tap it again');
           }
         } else {

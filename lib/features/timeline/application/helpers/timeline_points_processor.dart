@@ -15,6 +15,13 @@ final class TimelinePointsProcessor {
     return _parsePoints(mergedPoints);
   }
 
+  /// alex-hack: the points [processPoints] keeps, with their ids and times.
+  List<SlimApiPoint> alexKeptPoints(
+    List<SlimApiPoint> points, {
+    int distanceThresholdMeters = 50,
+  }) =>
+      _mergePoints(_sortPoints(points), distanceThresholdMeters);
+
   List<SlimApiPoint> _sortPoints(List<SlimApiPoint> data) {
     if (data.isEmpty) {
       return [];

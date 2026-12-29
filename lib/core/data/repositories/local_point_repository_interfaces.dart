@@ -14,6 +14,10 @@ abstract interface class IPointLocalRepository {
   Stream<int> watchBatchPointCount(int userId);
   Future<int> markBatchAsUploaded(int userId, List<int> pointIds);
   Future<int> deletePoints(int userId, List<int> pointIds);
+
+  /// alex-hack: deletes point [pointId] only if it hasn't uploaded yet.
+  /// Returns how many were deleted (0 if it had uploaded or was gone).
+  Future<int> alexDeleteIfNotUploaded(int userId, int pointId);
   Future<int> clearBatch(int userId);
 
   /// Deletes all uploaded points except the most recent one.

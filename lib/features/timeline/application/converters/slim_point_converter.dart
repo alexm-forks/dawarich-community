@@ -6,6 +6,7 @@ extension SlimPointDtoToDomain on SlimApiPointDTO {
   /// Converts a [SlimPointDto] to a [SlimPoint].
   SlimApiPoint toDomain() {
     return SlimApiPoint(
+      id: id,
       timestamp: timestamp,
       longitude: longitude,
       latitude: latitude,
@@ -17,6 +18,7 @@ extension SlimPointToDto on SlimApiPoint {
   /// Converts a [SlimPoint] to a [SlimPointDto].
   SlimApiPointDTO toDto() {
     return SlimApiPointDTO(
+      id: id,
       timestamp: timestamp,
       longitude: longitude,
       latitude: latitude,

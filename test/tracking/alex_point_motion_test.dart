@@ -110,6 +110,18 @@ void main() {
     expect(motion.containsKey(plain), isFalse);
   });
 
+  test('deleting from the map only takes points that haven\'t uploaded', () async {
+    final waiting = await repo.storePoint(_point(1));
+    final sent = await repo.storePoint(_point(2));
+    await repo.markBatchAsUploaded(1, [sent]);
+
+    expect(await repo.alexDeleteIfNotUploaded(1, sent), 0, reason: 'already on the server');
+    expect(await repo.alexDeleteIfNotUploaded(2, waiting), 0, reason: 'another user');
+    expect(await repo.alexDeleteIfNotUploaded(1, waiting), 1);
+    expect(await repo.alexDeleteIfNotUploaded(1, waiting), 0, reason: 'already gone');
+    expect((await repo.getCurrentBatch(1)).map((p) => p.id), isEmpty);
+  });
+
   test('a duplicate point keeps the first point\'s motion', () async {
     final id = await repo.storePoint(_point(1, motion: const AlexPointMotion(activity: 'WALKING')));
     // Same time and place again (another engine recording it): the point's

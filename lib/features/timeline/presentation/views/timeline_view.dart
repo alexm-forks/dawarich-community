@@ -1,3 +1,6 @@
+import 'package:dawarich/core/di/providers/core_providers.dart';
+import 'package:dawarich/features/timeline/domain/models/alex_map_point.dart';
+import 'package:dawarich/features/timeline/presentation/widgets/alex_point_actions_sheet.dart';
 import 'package:auto_route/annotations.dart';
 import 'package:dawarich/core/di/providers/viewmodel_providers.dart';
 import 'package:dawarich/core/theme/app_gradients.dart';
@@ -281,6 +284,28 @@ class _TimelinePageState extends ConsumerState<TimelineView> with TickerProvider
     }
   }
 
+  /// alex-hack: opens the point nearest a tap on the map, to delete it.
+  Future<void> _alexTapMap(TimelineViewModel mapModel, TapPosition tap) async {
+    final camera = _animatedMapController.mapController.camera;
+    final AlexMapPoint? point = mapModel.alexPointNear(tap.relative ?? tap.global, camera.latLngToScreenOffset);
+    if (point == null) return;
+    mapModel.alexSelect(point);
+    final bool deleted = await showAlexPointActions(
+      context,
+      point: point,
+      client: () => ref.read(dioClientProvider.future),
+    );
+    if (!mounted) return;
+    if (deleted) {
+      mapModel.alexRemovePoint(point);
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Point deleted')));
+    } else {
+      mapModel.alexSelect(null);
+    }
+  }
+
   Widget _pageContent(TimelineViewModel mapModel) {
 
     return Stack(
@@ -292,7 +317,9 @@ class _TimelinePageState extends ConsumerState<TimelineView> with TickerProvider
             initialZoom: 14.0,
             onMapReady: () {
               mapModel.markMapReady();
-            }
+            },
+            // alex-hack: tap an uploaded point to delete it.
+            onTap: (tap, _) => _alexTapMap(mapModel, tap),
           ),
           children: [
             TileLayer(
@@ -361,6 +388,24 @@ class _TimelinePageState extends ConsumerState<TimelineView> with TickerProvider
                     ),
                   );
                 }).toList(),
+              ),
+            // alex-hack: the point tapped, while its sheet is open.
+            if (mapModel.alexSelected != null)
+              MarkerLayer(
+                markers: [
+                  Marker(
+                    point: mapModel.alexSelected!.position,
+                    width: 18,
+                    height: 18,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.red,
+                        border: Border.all(color: Colors.white, width: 3),
+                      ),
+                    ),
+                  ),
+                ],
               ),
           // Only show the live position marker when viewing today — on
           // historical dates it would be confusing and out-of-sync with

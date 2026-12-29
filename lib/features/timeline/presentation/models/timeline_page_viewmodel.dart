@@ -6,6 +6,7 @@ import 'package:dawarich/core/domain/models/point/point_pair.dart';
 import 'package:dawarich/core/presentation/safe_change_notifier.dart';
 import 'package:dawarich/features/batch/application/usecases/watch_current_batch_usecase.dart';
 import 'package:dawarich/features/settings/application/usecases/get_timeline_distance_threshold_usecase.dart';
+import 'package:dawarich/features/timeline/domain/models/alex_map_point.dart';
 import 'package:dawarich/features/timeline/application/helpers/timeline_points_processor.dart';
 import 'package:dawarich/features/timeline/application/usecases/get_default_map_center_usecase.dart';
 import 'package:dawarich/features/timeline/application/usecases/load_timeline_usecase.dart';
@@ -113,7 +114,35 @@ final class TimelineViewModel extends ChangeNotifier with SafeChangeNotifier {
     safeNotifyListeners();
   }
 
+  /// alex-hack: the day's points that are on the server, with their ids.
+  List<AlexMapPoint> _alexPoints = const [];
+
+  /// alex-hack: the point tapped on the map, drawn highlighted.
+  AlexMapPoint? _alexSelected;
+  AlexMapPoint? get alexSelected => _alexSelected;
+
+  /// alex-hack: the server point drawn nearest [tap] (screen offset on the
+  /// map), if one is within [radius] logical pixels.
+  AlexMapPoint? alexPointNear(Offset tap, Offset Function(LatLng) toScreen, {double radius = 24}) =>
+      alexNearestPoint(_alexPoints, tap, toScreen, radius: radius);
+
+  void alexSelect(AlexMapPoint? point) {
+    _alexSelected = point;
+    safeNotifyListeners();
+  }
+
+  /// alex-hack: takes a point deleted on the server off the map.
+  void alexRemovePoint(AlexMapPoint point) {
+    _alexPoints = [for (final p in _alexPoints) if (p.id != point.id) p];
+    final int i = _points.indexOf(point.position);
+    if (i >= 0) _points = List<LatLng>.of(_points)..removeAt(i);
+    if (_alexSelected?.id == point.id) _alexSelected = null;
+    safeNotifyListeners();
+  }
+
   void clearPoints() {
+    _alexPoints = const [];
+    _alexSelected = null;
     _points = <LatLng>[];
     _localPoints = <LatLng>[];
     _lastApiTimestampMs = null;
@@ -349,6 +378,8 @@ final class TimelineViewModel extends ChangeNotifier with SafeChangeNotifier {
     // Store the cutoff so the live-batch subscription uses the same boundary.
     _lastApiTimestampMs = day.lastTimestampMs;
 
+    _alexPoints = day.alexPoints;
+    _alexSelected = null;
     setPoints(day.points);
     _rebuildLocalPoints(cutoffMs: day.lastTimestampMs);
 

@@ -6,6 +6,7 @@ import 'package:dawarich/features/settings/application/usecases/get_timeline_dis
 import 'package:dawarich/features/timeline/application/converters/slim_point_converter.dart';
 import 'package:dawarich/features/timeline/application/helpers/timeline_points_processor.dart';
 import 'package:dawarich/features/timeline/data/data_transfer_objects/slim_api_point_dto.dart';
+import 'package:dawarich/features/timeline/domain/models/alex_map_point.dart';
 import 'package:dawarich/features/timeline/domain/models/day_map_data.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:option_result/option.dart';
@@ -54,13 +55,30 @@ final class LoadTimelineUseCase {
           return ts > max ? ts : max;
         },
       );
-      final List<LatLng> dayPoints = _pointsProcessor.processPoints(
+      // alex-hack: the same points processPoints draws, kept with their ids
+      // so one can be deleted from the map.
+      final List<SlimApiPoint> kept = _pointsProcessor.alexKeptPoints(
         slimPoints,
         distanceThresholdMeters: distanceThreshold,
       );
+      final List<LatLng> dayPoints = [
+        for (final p in kept) LatLng(double.parse(p.latitude!), double.parse(p.longitude!)),
+      ];
+      final List<AlexMapPoint> alexPoints = [
+        for (int i = 0; i < kept.length; i++)
+          if (kept[i].id != null)
+            AlexMapPoint(
+              id: kept[i].id!,
+              position: dayPoints[i],
+              time: kept[i].timestamp == null
+                  ? null
+                  : DateTime.fromMillisecondsSinceEpoch(kept[i].timestamp! * 1000),
+            ),
+      ];
 
       return DayMapData(
         points: dayPoints,
+        alexPoints: alexPoints,
         // lastTimestampMs must be in milliseconds so it can be compared with
         // DateTime.millisecondsSinceEpoch in _rebuildLocalPoints.
         // SlimApiPoint.timestamp is Unix seconds → multiply by 1000.
